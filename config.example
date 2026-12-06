@@ -1,0 +1,23 @@
+# Réglages du lanceur Wartune. À copier dans ~/.config/wartune/config
+# Une ligne CLE=valeur, sans guillemets ni espaces autour du signe =.
+# Les variables d'environnement du même nom gardent la priorité.
+# Le mot de passe ne se met PAS ici : il va dans le coffre-fort du système
+# (demandé au premier lancement) ou dans la variable d'environnement WARTUNE_PASS.
+
+# Identifiant du serveur (voir : wartune.sh --servers)
+#WARTUNE_SID=
+
+# Identifiant du compte (facultatif : sinon coffre-fort ou saisie)
+#WARTUNE_USER=
+
+# Chemin du lecteur Flash autonome
+#WARTUNE_FP=/home/moi/.local/opt/flashplayer/flashplayer
+
+# Port du relais local
+#WARTUNE_PORT=8766
+
+# Journal du relais (adresses demandées ; paramètres user/key/pwd/cn masqués)
+#WARTUNE_LOG=/tmp/wartune-relais.log
+
+# 1 = ne rien lire ni écrire dans le coffre-fort
+#WARTUNE_NO_STORE=1

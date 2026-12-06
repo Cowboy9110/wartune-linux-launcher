@@ -1,0 +1,13 @@
+# Réglages et secrets locaux : ne jamais les versionner
+config
+.env
+*.log
+cookies*.txt
+
+# Lecteur Flash (propriétaire Adobe, non redistribué ici)
+flashplayer/
+flashplayer
+*.tar.gz
+
+__pycache__/
+*.pyc
