@@ -18,19 +18,13 @@ cd wartune-linux-launcher
 ./install.sh
 ```
 
-Ensuite :
+Lancez ensuite **Wartune** depuis le menu des applications (ou
+`~/.local/opt/wartune/wartune.sh`). Le premier lancement demande l'identifiant et le mot
+de passe de votre compte, et le jeu s'ouvre sur le dernier serveur sur lequel vous avez
+joué. Ensuite il démarre sans rien demander.
 
-1. **Trouvez l'identifiant de votre serveur (`sid`).** Ce n'est pas le numéro affiché dans
-   le nom du serveur. Cette commande affiche la liste publique des serveurs, filtrée par
-   nom, plateforme ou numéro :
-
-   ```sh
-   ~/.local/opt/wartune/wartune.sh --servers "Server 70"
-   ```
-
-2. **Lancez le jeu** : « Wartune » dans le menu des applications, ou
-   `~/.local/opt/wartune/wartune.sh`. Le premier lancement demande le `sid`, puis
-   l'identifiant et le mot de passe de votre compte. Ensuite il démarre sans rien demander.
+Si votre compte n'a encore jamais joué, le lanceur demande quel serveur vous voulez :
+tapez une partie de son nom et choisissez-le dans la liste.
 
 La première fois, si une fenêtre « Stockage local » du lecteur Flash apparaît, cliquez sur
 **Autoriser** : le jeu s'en sert pour mettre ses fichiers en cache.
@@ -66,8 +60,9 @@ relancer est sans risque : il ne fait que ce qui manque encore.
 
 « Installation à neuf » signifie : une image système nue, `./install.sh --yes`, puis la
 vérification que le lecteur Flash trouve toutes ses bibliothèques et que la liste des
-serveurs fonctionne. La CI ne se connecte jamais à un compte : l'étape de connexion
-elle-même n'est donc couverte que par l'usage réel.
+serveurs fonctionne. La CI ne se connecte jamais à un compte : la réponse de connexion est
+simulée, donc l'étape de connexion elle-même et la détection du dernier serveur joué ne
+sont couvertes que par l'usage réel.
 
 Arch Linux : GTK 2 n'est plus dans les dépôts officiels. Installez `gtk2` depuis l'AUR,
 puis lancez `./install.sh`. Ce cas n'est pas testé.
@@ -77,8 +72,9 @@ passe par XWayland.
 
 ## Comment ça marche
 
-1. Le lanceur se connecte à votre compte sur `7.wan.com`.
-2. Il demande à `wartune.wan.com` l'adresse de jeu du serveur que vous avez choisi.
+1. Le lanceur se connecte à votre compte sur `7.wan.com`. La réponse liste les serveurs
+   joués récemment avec ce compte : le lanceur prend le dernier serveur Wartune.
+2. Il demande à `wartune.wan.com` l'adresse de jeu de ce serveur.
 3. Il démarre un relais sur `127.0.0.1` (`wt-proxy.py`) qui transmet les requêtes en HTTPS
    vers le serveur de jeu et les CDN `*.7road.net`.
 4. Il ouvre le jeu dans le lecteur Flash autonome, en passant par ce relais.
@@ -93,8 +89,9 @@ qu'une seule origine, ce qui évite les erreurs de sécurité de Flash.
 - Ils sont enregistrés dans le coffre-fort du système : KWallet (dossier « Wartune ») ou
   libsecret (`secret-tool`). Jamais dans un fichier en clair. Sans coffre-fort, ils sont
   redemandés à chaque fois.
-- Le `sid` est conservé dans `~/.config/wartune/config`.
 - Pour changer de compte ou effacer ce qui est enregistré : `wartune.sh --forget`.
+- Pour jouer sur un autre serveur que le dernier joué : `wartune.sh --server` affiche la
+  même liste et retient votre choix (dans `~/.config/wartune/config`).
 - Les fenêtres de saisie utilisent `kdialog` ou `zenity`. Sans eux, lancez le lanceur
   depuis un terminal.
 
@@ -105,7 +102,7 @@ Par variable d'environnement, ou par ligne `CLE=valeur` dans `~/.config/wartune/
 
 | Variable | Rôle | Par défaut |
 |---|---|---|
-| `WARTUNE_SID` | Identifiant du serveur | demandé au premier lancement |
+| `WARTUNE_SID` | Identifiant du serveur à toujours utiliser (posé par `wartune.sh --server`) | le dernier serveur joué |
 | `WARTUNE_USER` | Identifiant du compte | coffre-fort, sinon demandé |
 | `WARTUNE_PASS` | Mot de passe (environnement uniquement, jamais lu dans le fichier) | coffre-fort, sinon demandé |
 | `WARTUNE_FP` | Chemin du lecteur Flash | `~/.local/opt/flashplayer/flashplayer` |

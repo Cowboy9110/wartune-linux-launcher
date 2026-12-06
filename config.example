@@ -11,7 +11,8 @@
 # Le mot de passe ne se met PAS ici : il va dans le coffre-fort du système (demandé au
 # premier lancement) ou dans la variable d'environnement WARTUNE_PASS.
 
-# Server id (see: wartune.sh --servers) / Identifiant du serveur
+# Server to always use, instead of the one last played. Easier: run "wartune.sh --server".
+# Serveur à toujours utiliser, au lieu du dernier joué. Plus simple : « wartune.sh --server ».
 #WARTUNE_SID=
 
 # Account name, optional (otherwise keyring or asked) / Identifiant du compte, facultatif

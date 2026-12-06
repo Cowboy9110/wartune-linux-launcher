@@ -2,7 +2,8 @@
 # End-to-end smoke test, meant for CI (needs xvfb-run and ImageMagick; run ./install.sh first).
 # It runs the real launcher, the real relay and the real Flash player against a public game
 # server. Only the 7Road sign-in is replaced by a canned answer, so no account is involved:
-# the game loader starts, then stops at the game's own account check.
+# the launcher reads the "last played" server from it, the game loader starts, then stops
+# at the game's own account check.
 # Usage: tests/smoke.sh [output-dir]     Result: relay.log, launcher.log, screen.png
 set -euo pipefail
 
@@ -17,15 +18,16 @@ BIN="$(mktemp -d)"; REALCURL="$(command -v curl)"
 cat > "$BIN/curl" <<EOF
 #!/usr/bin/env bash
 case "\${*: -1}" in
-  *7.wan.com/accounts/checklogin*)       echo 'cb({"state":"1"})' ;;
-  *wartune.wan.com/index/get_game_url*)  echo '{"err":0,"data":"$ORIGIN/client/game.jsp?user=smoke&key=smoke&site=smoke_1"}' ;;
+  *7.wan.com/accounts/checklogin*)       echo '{"msg":"Success","state":"1","info":"login","datas":{"username":"smoke","recently":[{"gid":25,"sid":1}]}}' ;;
+  *wartune.wan.com/index/get_game_url/?sid=1)  echo '{"err":0,"data":"$ORIGIN/client/game.jsp?user=smoke&key=smoke&site=smoke_1"}' ;;
   *)                                     exec "$REALCURL" "\$@" ;;
 esac
 EOF
 chmod +x "$BIN/curl"
 
 export PATH="$BIN:$PATH" WARTUNE_LANG=en WARTUNE_NO_STORE=1 WARTUNE_LOG="$OUT/relay.log"
-export WARTUNE_SID=1 WARTUNE_USER=smoke WARTUNE_PASS=smoke
+export WARTUNE_USER=smoke WARTUNE_PASS=smoke
+unset WARTUNE_SID
 
 xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
   "$1/wartune.sh" > "$2/launcher.log" 2>&1 &

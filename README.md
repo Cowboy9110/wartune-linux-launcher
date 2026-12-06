@@ -18,18 +18,13 @@ cd wartune-linux-launcher
 ./install.sh
 ```
 
-Then:
+Then start **Wartune** from your applications menu (or run
+`~/.local/opt/wartune/wartune.sh`). The first start asks for your account name and
+password, and the game opens on the server you last played on. After that it starts
+without asking anything.
 
-1. **Find your server id (`sid`).** It is not the number shown in the server's name. This
-   lists the public server list, filtered by name, platform or number:
-
-   ```sh
-   ~/.local/opt/wartune/wartune.sh --servers "Server 70"
-   ```
-
-2. **Start the game**: "Wartune" in your applications menu, or
-   `~/.local/opt/wartune/wartune.sh`. The first start asks for the `sid`, then for your
-   account name and password. After that it starts without asking anything.
+If your account has never played, the launcher asks which server you want: type part of
+its name and pick it in the list.
 
 The first time, if a "Local Storage" window from the Flash player appears, click
 **Allow**: the game uses it to cache its files.
@@ -65,7 +60,8 @@ safe: it only does what is still missing.
 
 "Clean install" means: a bare system image, `./install.sh --yes`, then a check that the
 Flash player finds all its libraries and that the server list works. The CI never signs in
-to an account, so the sign-in step itself is only covered by real use.
+to an account: the sign-in answer is simulated, so the sign-in step itself and the
+detection of the last played server are only covered by real use.
 
 Arch Linux: GTK 2 is no longer in the official repositories. Install `gtk2` from the AUR,
 then run `./install.sh`. This path is not tested.
@@ -75,8 +71,9 @@ XWayland.
 
 ## How it works
 
-1. The launcher signs in to your account on `7.wan.com`.
-2. It asks `wartune.wan.com` for the game address of the server you chose.
+1. The launcher signs in to your account on `7.wan.com`. The answer lists the servers the
+   account played on recently: the launcher takes the latest Wartune one.
+2. It asks `wartune.wan.com` for the game address of that server.
 3. It starts a relay on `127.0.0.1` (`wt-proxy.py`) that forwards requests over HTTPS to
    the game server and to the `*.7road.net` CDNs.
 4. It opens the game in the standalone Flash player, through that relay.
@@ -90,8 +87,9 @@ origin, which avoids Flash security errors.
 - On first start the launcher asks for your account name and password.
 - They are saved in the system keyring: KWallet ("Wartune" folder) or libsecret
   (`secret-tool`). Never in a plain file. Without a keyring, they are asked every time.
-- The `sid` is kept in `~/.config/wartune/config`.
 - To switch account or erase what is saved: `wartune.sh --forget`.
+- To play on another server than the last one played: `wartune.sh --server` shows the
+  same list and remembers your choice (in `~/.config/wartune/config`).
 - Input windows use `kdialog` or `zenity`. Without them, start the launcher from a
   terminal.
 
@@ -102,7 +100,7 @@ Environment variables, or `KEY=value` lines in `~/.config/wartune/config`
 
 | Variable | Role | Default |
 |---|---|---|
-| `WARTUNE_SID` | Server id | asked on first start |
+| `WARTUNE_SID` | Id of the server to always use (set by `wartune.sh --server`) | the server last played |
 | `WARTUNE_USER` | Account name | keyring, else asked |
 | `WARTUNE_PASS` | Password (environment only, never read from the file) | keyring, else asked |
 | `WARTUNE_FP` | Path of the Flash player | `~/.local/opt/flashplayer/flashplayer` |

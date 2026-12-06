@@ -221,11 +221,7 @@ Installez les paquets qui les fournissent (GTK 2, NSS, ALSA, libcurl, OpenGL), p
 fi
 
 echo
-m "Done. Next steps:
-  1. Find your server id:   $DEST/wartune.sh --servers \"part of its name\"
-  2. Start the game:        \"Wartune\" in the applications menu, or $DEST/wartune.sh
-     It asks for the server id and your account once, then remembers them." \
-  "Terminé. Pour la suite :
-  1. Trouvez l'identifiant de votre serveur :  $DEST/wartune.sh --servers \"une partie de son nom\"
-  2. Lancez le jeu :  « Wartune » dans le menu des applications, ou $DEST/wartune.sh
-     Il demande une fois l'identifiant du serveur et votre compte, puis s'en souvient."
+m "Done. Start the game: \"Wartune\" in the applications menu, or $DEST/wartune.sh
+It asks for your account once, then opens the server you last played on." \
+  "Terminé. Lancez le jeu : « Wartune » dans le menu des applications, ou $DEST/wartune.sh
+Il demande votre compte une fois, puis ouvre le dernier serveur sur lequel vous avez joué."
