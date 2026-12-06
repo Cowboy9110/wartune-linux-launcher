@@ -1,37 +1,16 @@
-# Wartune sur Linux
+# Wartune on Linux
 
-Lanceur non officiel pour jouer à Wartune (version wan.com / 7Road) sur Linux, sans Wine :
-le lecteur Flash autonome de Linux, plus un petit relais local.
+**English** | [Français](README.fr.md)
 
-Vous jouez avec **votre propre compte** : le dépôt ne contient aucun identifiant, et le
-lanceur vous demande les vôtres au premier lancement.
+[![test](https://github.com/Cowboy9110/wartune-linux-launcher/actions/workflows/test.yml/badge.svg)](https://github.com/Cowboy9110/wartune-linux-launcher/actions/workflows/test.yml)
 
-## Ce qu'il fait
+Unofficial launcher to play Wartune (the wan.com / 7Road version) on Linux, without Wine.
+This repository is all you need: the installer fetches the Flash player and the libraries
+it depends on, and the launcher signs in with **your own account**.
 
-1. Il se connecte à votre compte sur `7.wan.com`.
-2. Il demande à `wartune.wan.com` l'adresse de jeu du serveur que vous avez choisi.
-3. Il démarre un relais sur `127.0.0.1` (`wt-proxy.py`) qui transmet les requêtes en HTTPS
-   vers le serveur de jeu et les CDN `*.7road.net`.
-4. Il ouvre le jeu dans le lecteur Flash autonome, en passant par ce relais.
+No account, password or server is stored in this repository.
 
-Le relais est là parce que le lecteur Flash autonome reste bloqué quand il charge le jeu
-directement en HTTPS. Il réécrit aussi les adresses `*.7road.net` pour que le jeu ne voie
-qu'une seule origine, ce qui évite les erreurs de sécurité de Flash.
-
-## Prérequis
-
-- `bash`, `curl`, `python3` (bibliothèque standard uniquement).
-- Le **lecteur Flash autonome pour Linux** (« projector », fichier
-  `flash_player_sa_linux.x86_64.tar.gz`, version 32). C'est un logiciel propriétaire
-  d'Adobe, qui ne le distribue plus : il n'est pas fourni ici, à vous de vous le procurer.
-  Décompressez-le pour obtenir `~/.local/opt/flashplayer/flashplayer`, ou indiquez un autre
-  chemin avec `WARTUNE_FP`. Il a besoin des bibliothèques GTK 2 de votre distribution.
-- Pour les fenêtres de saisie : `kdialog` ou `zenity`. Sans eux, lancez le script depuis un
-  terminal.
-- Pour mémoriser les identifiants : KWallet (`qdbus6`) ou libsecret (`secret-tool`). Sans
-  eux, ils sont redemandés à chaque lancement.
-
-## Installation
+## Quick start
 
 ```sh
 git clone https://github.com/Cowboy9110/wartune-linux-launcher.git
@@ -39,74 +18,126 @@ cd wartune-linux-launcher
 ./install.sh
 ```
 
-`install.sh` copie les deux scripts dans `~/.local/opt/wartune` et ajoute une entrée
-« Wartune » au menu des applications. Aucun droit administrateur n'est nécessaire. Vous
-pouvez aussi lancer `./wartune.sh` directement depuis le dossier cloné.
+Then:
 
-## Premier lancement
-
-1. **Trouvez l'identifiant de votre serveur (`sid`).** Ce n'est pas le numéro affiché dans
-   le nom du serveur. La commande suivante affiche la liste publique, filtrée par nom,
-   plateforme ou numéro :
+1. **Find your server id (`sid`).** It is not the number shown in the server's name. This
+   lists the public server list, filtered by name, platform or number:
 
    ```sh
-   ./wartune.sh --servers "Server 70"
+   ~/.local/opt/wartune/wartune.sh --servers "Server 70"
    ```
 
-2. **Lancez le jeu** (menu des applications, ou `./wartune.sh`). Le lanceur demande le `sid`,
-   puis l'identifiant et le mot de passe de votre compte.
+2. **Start the game**: "Wartune" in your applications menu, or
+   `~/.local/opt/wartune/wartune.sh`. The first start asks for the `sid`, then for your
+   account name and password. After that it starts without asking anything.
 
-Le `sid` est mémorisé dans `~/.config/wartune/config`. L'identifiant et le mot de passe
-sont enregistrés dans le coffre-fort du système (KWallet, dossier « Wartune », ou
-libsecret), jamais dans un fichier en clair. Les lancements suivants ne posent plus de
-question.
+The first time, if a "Local Storage" window from the Flash player appears, click
+**Allow**: the game uses it to cache its files.
 
-Pour changer de compte ou effacer ce qui est enregistré :
+## What the installer does
+
+`./install.sh` needs no administrator rights except for step 3, and asks before using
+`sudo`.
+
+1. Copies the launcher to `~/.local/opt/wartune` and adds a "Wartune" menu entry.
+2. Downloads Adobe's standalone Flash Player 32 for Linux (8 MB) into
+   `~/.local/opt/flashplayer`, from Adobe's own server, or from the Internet Archive's
+   copy if Adobe's is unavailable. The file is checked against a fixed SHA-256 before
+   anything is installed.
+3. Checks that the Flash player has every library it needs (GTK 2, NSS, ALSA, libcurl,
+   OpenGL) and installs the missing ones with your package manager (`apt`, `dnf`,
+   `zypper`, `pacman`).
+
+Options: `--yes` (do not ask before installing system packages), `--no-deps` (only report
+what is missing), `--no-flash` (do not download the Flash player). Running it again is
+safe: it only does what is still missing.
+
+## Tested on
+
+| System | What is checked |
+|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | Clean install, on every change (CI) |
+| Debian 12, 13 | Clean install, on every change (CI) |
+| Fedora (latest) | Clean install, on every change (CI) |
+| openSUSE Tumbleweed | Clean install, on every change (CI) |
+| Ubuntu 24.04 | Launcher + relay + Flash player running the game's loader (CI) |
+| Kubuntu 26.04 (Plasma 6, Wayland) | Played in game with the first version of this launcher |
+
+"Clean install" means: a bare system image, `./install.sh --yes`, then a check that the
+Flash player finds all its libraries and that the server list works. The CI never signs in
+to an account, so the sign-in step itself is only covered by real use.
+
+Arch Linux: GTK 2 is no longer in the official repositories. Install `gtk2` from the AUR,
+then run `./install.sh`. This path is not tested.
+
+The Flash player only exists for x86_64, and is an X11 program: on Wayland it runs through
+XWayland.
+
+## How it works
+
+1. The launcher signs in to your account on `7.wan.com`.
+2. It asks `wartune.wan.com` for the game address of the server you chose.
+3. It starts a relay on `127.0.0.1` (`wt-proxy.py`) that forwards requests over HTTPS to
+   the game server and to the `*.7road.net` CDNs.
+4. It opens the game in the standalone Flash player, through that relay.
+
+The relay exists because the standalone Flash player stalls when it loads the game
+directly over HTTPS. It also rewrites `*.7road.net` addresses so the game sees a single
+origin, which avoids Flash security errors.
+
+## Your account
+
+- On first start the launcher asks for your account name and password.
+- They are saved in the system keyring: KWallet ("Wartune" folder) or libsecret
+  (`secret-tool`). Never in a plain file. Without a keyring, they are asked every time.
+- The `sid` is kept in `~/.config/wartune/config`.
+- To switch account or erase what is saved: `wartune.sh --forget`.
+- Input windows use `kdialog` or `zenity`. Without them, start the launcher from a
+  terminal.
+
+## Settings
+
+Environment variables, or `KEY=value` lines in `~/.config/wartune/config`
+(template: [`config.example`](config.example)). The environment wins.
+
+| Variable | Role | Default |
+|---|---|---|
+| `WARTUNE_SID` | Server id | asked on first start |
+| `WARTUNE_USER` | Account name | keyring, else asked |
+| `WARTUNE_PASS` | Password (environment only, never read from the file) | keyring, else asked |
+| `WARTUNE_FP` | Path of the Flash player | `~/.local/opt/flashplayer/flashplayer` |
+| `WARTUNE_PORT` | Local relay port | `8766` |
+| `WARTUNE_LOG` | Relay log file | none |
+| `WARTUNE_NO_STORE` | `1`: never read or write the keyring | `0` |
+| `WARTUNE_LANG` | Message language, `en` or `fr` | system locale |
+
+## Security: what you should know
+
+- The password is sent to `7.wan.com` over HTTPS, in the address of the request: that is
+  how the site's own sign-in page works.
+- While signing in, the password briefly appears as an argument of `curl` and `python3`
+  (and of `qdbus6` with KWallet). Another program running in your session could see it at
+  that moment. Avoid shared machines.
+- The relay only listens on `127.0.0.1`. Traffic between the Flash player and the relay is
+  plain HTTP on your machine; from the relay to the Internet it is HTTPS with certificate
+  checking.
+- With `WARTUNE_LOG` set, the `user`, `key`, `pwd` and `cn` parameters are masked in the
+  log.
+- The Flash player has not been maintained since the end of 2020 and gets no security
+  fixes. Use it for this game only.
+
+## Uninstall
 
 ```sh
-./wartune.sh --forget
+~/.local/opt/wartune/wartune.sh --forget
+rm -rf ~/.local/opt/wartune ~/.local/opt/flashplayer ~/.config/wartune
+rm -f ~/.local/share/applications/wartune.desktop
 ```
 
-## Réglages
+## Disclaimer
 
-Par variable d'environnement, ou par ligne `CLE=valeur` dans `~/.config/wartune/config`
-(modèle : [`config.example`](config.example)). L'environnement a la priorité.
-
-| Variable | Rôle | Par défaut |
-|---|---|---|
-| `WARTUNE_SID` | Identifiant du serveur | demandé au premier lancement |
-| `WARTUNE_USER` | Identifiant du compte | coffre-fort, sinon demandé |
-| `WARTUNE_PASS` | Mot de passe (environnement uniquement, jamais lu dans le fichier) | coffre-fort, sinon demandé |
-| `WARTUNE_FP` | Chemin du lecteur Flash | `~/.local/opt/flashplayer/flashplayer` |
-| `WARTUNE_PORT` | Port du relais local | `8766` |
-| `WARTUNE_LOG` | Journal du relais | aucun |
-| `WARTUNE_NO_STORE` | `1` : ne rien lire ni écrire dans le coffre-fort | `0` |
-
-## Sécurité : ce qu'il faut savoir
-
-- Le mot de passe est envoyé à `7.wan.com` en HTTPS, dans l'adresse de la requête : c'est
-  le fonctionnement de la page de connexion du site.
-- Pendant la connexion, le mot de passe passe brièvement en argument de `curl` et de
-  `python3` (et de `qdbus6` avec KWallet). Un autre programme tournant sous votre session
-  peut le voir à ce moment-là. Évitez les machines partagées.
-- Le relais n'écoute que sur `127.0.0.1`. Entre le lecteur Flash et le relais, le trafic
-  est en HTTP sur votre machine ; du relais vers Internet, il est en HTTPS avec
-  vérification des certificats.
-- Si vous activez `WARTUNE_LOG`, les paramètres `user`, `key`, `pwd` et `cn` sont masqués
-  dans le journal.
-- Le lecteur Flash n'est plus maintenu depuis fin 2020 et ne reçoit plus de correctifs.
-  Ne l'utilisez que pour ce jeu.
-
-## État
-
-La première version a été écrite et utilisée en jeu sous Kubuntu 26.04 (Plasma 6, KWallet).
-Cette version, rendue configurable, n'a pour l'instant été vérifiée que sur un banc d'essai
-(faux services de connexion), y compris les solutions de repli (zenity, `secret-tool`,
-saisie au terminal). Les retours sont bienvenus.
-
-## Avertissement
-
-Projet personnel, sans lien avec 7Road ni wan.com. Wartune et ses contenus appartiennent à
-leurs propriétaires. Le lanceur ne modifie pas le jeu et ne contourne rien : il ouvre le
-client du jeu avec votre compte, comme le ferait un navigateur. Son usage reste soumis aux
-conditions d'utilisation du jeu, sous votre responsabilité.
+Personal project, not affiliated with 7Road or wan.com. Wartune and its content belong to
+their owners. Flash Player is Adobe's software; it is downloaded at install time and not
+redistributed here. The launcher does not modify the game and bypasses nothing: it opens
+the game client with your account, the way a browser would. Using it remains subject to the
+game's terms of service, under your own responsibility.

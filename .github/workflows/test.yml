@@ -23,7 +23,6 @@ jobs:
           - { name: Debian 12,           image: 'debian:12',            prep: 'apt-get update' }
           - { name: Debian 13,           image: 'debian:13',            prep: 'apt-get update' }
           - { name: Fedora,              image: 'fedora:latest',        prep: 'true' }
-          - { name: Arch Linux,          image: 'archlinux:latest',     prep: 'pacman -Sy --noconfirm' }
           - { name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed',  prep: 'zypper --non-interactive refresh' }
     defaults:
       run:

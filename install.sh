@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Wartune on Linux - installer. Sets up everything needed to play:
 #   1. the launcher and a "Wartune" entry in the applications menu
-#   2. Adobe Flash Player 32 standalone ("projector"), downloaded from the Internet Archive
-#      and checked against a known SHA-256
+#   2. Adobe Flash Player 32 standalone ("projector"), downloaded from Adobe's server or
+#      from the Internet Archive, and checked against a known SHA-256
 #   3. the system libraries the Flash player needs (asks before using sudo)
 #
 # Usage: ./install.sh [--yes] [--no-deps] [--no-flash]
@@ -22,8 +22,10 @@ FPDIR="${WARTUNE_FP_DIR:-$HOME/.local/opt/flashplayer}"
 FP="$FPDIR/flashplayer"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
-# Last Flash Player release (32.0.0.465), as archived from Adobe's own download server.
-FP_URL='https://web.archive.org/web/20210101010701id_/https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux.x86_64.tar.gz'
+# Last Flash Player release (32.0.0.465): Adobe's own download server first, then the copy
+# the Internet Archive made of that same file. Either way the SHA-256 below must match.
+FP_URLS='https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux.x86_64.tar.gz
+https://web.archive.org/web/20210101010701id_/https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux.x86_64.tar.gz'
 FP_TGZ_SHA256='883f7aa23301fc80de879501157533a4acdbfee0721ed7c57676dc032fdf96c3'
 FP_BIN_SHA256='0bdd5116aa4e8dc88fb9e705c85c1f7ef4a29415ffb9b2132a3eb1aeafaae7b0'
 
@@ -65,6 +67,7 @@ tool_packages() {   # packages providing the commands given as arguments
   for t in "$@"; do
     case "$PM:$t" in
       pacman:python3)  out="$out python" ;;
+      apt-get:curl)    out="$out curl ca-certificates" ;;
       *:sha256sum)     out="$out coreutils" ;;
       *)               out="$out $t" ;;
     esac
@@ -75,7 +78,8 @@ lib_packages() {   # what the Flash player links against or loads at run time
   case "$PM" in
     apt-get) echo "$(pick libgtk2.0-0t64 libgtk2.0-0) libnss3 $(pick libasound2t64 libasound2) $(pick libcurl4t64 libcurl4) libgl1" ;;
     dnf)     echo "gtk2 nss alsa-lib libcurl mesa-libGL" ;;
-    pacman)  echo "gtk2 nss alsa-lib curl libglvnd" ;;
+    pacman)  # GTK 2 left Arch's official repositories for the AUR: only ask pacman for it if it has it
+             echo "$(pacman -Si gtk2 >/dev/null 2>&1 && echo gtk2) nss alsa-lib curl libglvnd libx11 libxcursor libxrender fontconfig freetype2 gdk-pixbuf2 pango" ;;
     zypper)  echo "libgtk-2_0-0 mozilla-nss libasound2 libcurl4 Mesa-libGL1" ;;
   esac
 }
@@ -157,9 +161,15 @@ else
   if [ -n "${WARTUNE_FP_TARBALL:-}" ]; then
     cp "$WARTUNE_FP_TARBALL" "$TMP/fp.tar.gz"
   else
-    m "[2/3] Downloading the Flash player from the Internet Archive (8 MB)..." \
-      "[2/3] Téléchargement du lecteur Flash depuis l'Internet Archive (8 Mo)..."
-    curl -fL --retry 4 --retry-delay 5 --retry-all-errors -sS -o "$TMP/fp.tar.gz" "$FP_URL" || die \
+    m "[2/3] Downloading the Flash player (8 MB)..." "[2/3] Téléchargement du lecteur Flash (8 Mo)..."
+    GOT=0
+    for u in $FP_URLS; do
+      if curl -fL --retry 2 --retry-delay 5 --connect-timeout 20 -sS -o "$TMP/fp.tar.gz" "$u" \
+         && [ "$(sha "$TMP/fp.tar.gz")" = "$FP_TGZ_SHA256" ]; then GOT=1; break; fi
+      m "      not available from ${u%%/pub/*}, trying the next source" \
+        "      indisponible depuis ${u%%/pub/*}, essai de la source suivante" >&2
+    done
+    [ "$GOT" = 1 ] || die \
       "Download failed. Get flash_player_sa_linux.x86_64.tar.gz yourself and run: WARTUNE_FP_TARBALL=/path/to/it ./install.sh" \
       "Téléchargement impossible. Procurez-vous flash_player_sa_linux.x86_64.tar.gz et lancez : WARTUNE_FP_TARBALL=/chemin/du/fichier ./install.sh"
   fi
@@ -182,7 +192,7 @@ missing_libs() {
   for l in libnss3.so libasound.so.2 libcurl.so.4 libGL.so.1; do   # loaded at run time, invisible to ldd
     grep -qF "$l (" <<<"$ldc" || out="$out$l "
   done
-  echo "$out"
+  echo "$out" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/^ *//'
 }
 if [ ! -x "$FP" ]; then
   m "[3/3] Libraries: not checked (no Flash player in $FPDIR)" \
@@ -195,6 +205,10 @@ else
     # shellcheck disable=SC2046
     install_pkgs $(lib_packages) || true
     ML="$(missing_libs)"
+    if [ -n "$ML" ] && [ "$PM" = pacman ] && [[ "$ML" == *libgtk-x11-2.0* ]]; then
+      m "GTK 2 is no longer in Arch's official repositories: install the gtk2 package from the AUR." \
+        "GTK 2 n'est plus dans les dépôts officiels d'Arch : installez le paquet gtk2 depuis l'AUR." >&2
+    fi
     [ -z "$ML" ] || die \
       "Still missing: $ML
 Install the packages providing them (GTK 2, NSS, ALSA, libcurl, OpenGL), then run ./install.sh again." \
