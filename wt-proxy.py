@@ -1,10 +1,10 @@
-"""Relais HTTP local pour Wartune dans le lecteur Flash Linux.
-- /chemin            -> https://<serveur de jeu>/chemin
-- /__h/<hôte>/chemin -> https://<hôte>/chemin   (CDN 7Road, etc.)
-Les adresses https://*.7road.net dans les fichiers texte sont réécrites vers le relais,
-pour que le jeu ne voie qu'une seule origine (pas d'erreur de sécurité Flash).
-Journalise chaque requête (paramètres user/key masqués).
-Usage : wt-proxy.py https://<serveur-de-jeu>.7road.net 8766 journal.log
+"""Local HTTP relay for Wartune in the Linux standalone Flash player.
+- /path              -> https://<game server>/path
+- /__h/<host>/path   -> https://<host>/path   (7Road CDNs, etc.)
+https://*.7road.net addresses found in text files are rewritten to point at the relay,
+so the game only ever sees one origin (no Flash security error).
+Every request is logged (user/key/pwd/cn parameters masked).
+Usage: wt-proxy.py https://<game-server>.7road.net 8766 relay.log
 """
 import http.server, re, sys, urllib.request, urllib.error, ssl
 
@@ -49,12 +49,12 @@ class H(http.server.BaseHTTPRequestHandler):
         except urllib.error.HTTPError as e:
             code, data, rh = e.code, e.read(), e.headers
         except Exception as e:
-            LOG.write('%s %s -> ERREUR %r\n' % (self.command, scrub(self.path), e))
+            LOG.write('%s %s -> ERROR %r\n' % (self.command, scrub(self.path), e))
             return self.send_error(502)
         ctype = rh.get('Content-Type', '')
         if any(t in ctype for t in TEXT) or url.split('?')[0].endswith(('.xml', '.txt', '.json')):
             data = rewrite(data)
-        LOG.write('%s %s -> %d (%d o)\n' % (self.command, scrub(url), code, len(data)))
+        LOG.write('%s %s -> %d (%d bytes)\n' % (self.command, scrub(url), code, len(data)))
         self._send(code, data, {k: v for k, v in rh.items() if k.lower() not in HOP})
 
     def _send(self, code, data, headers):

@@ -1,0 +1,69 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: install on ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ubuntu 22.04,        image: 'ubuntu:22.04',         prep: 'apt-get update' }
+          - { name: Ubuntu 24.04,        image: 'ubuntu:24.04',         prep: 'apt-get update' }
+          - { name: Ubuntu 26.04,        image: 'ubuntu:26.04',         prep: 'apt-get update' }
+          - { name: Debian 12,           image: 'debian:12',            prep: 'apt-get update' }
+          - { name: Debian 13,           image: 'debian:13',            prep: 'apt-get update' }
+          - { name: Fedora,              image: 'fedora:latest',        prep: 'true' }
+          - { name: Arch Linux,          image: 'archlinux:latest',     prep: 'pacman -Sy --noconfirm' }
+          - { name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed',  prep: 'zypper --non-interactive refresh' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Refresh package lists
+        run: ${{ matrix.prep }}
+      - uses: actions/checkout@v4
+      - name: Install (fresh system, nothing preinstalled)
+        run: ./install.sh --yes
+      - name: Flash player has every library it needs
+        run: |
+          fp="$HOME/.local/opt/flashplayer/flashplayer"
+          ldd "$fp"
+          ! ldd "$fp" | grep 'not found'
+      - name: Launcher and menu entry are in place
+        run: |
+          test -x "$HOME/.local/opt/wartune/wartune.sh"
+          cat "$HOME/.local/share/applications/wartune.desktop"
+          "$HOME/.local/opt/wartune/wartune.sh" --help
+      - name: Server list
+        run: |
+          "$HOME/.local/opt/wartune/wartune.sh" --servers "Wartune Server 70" | tee servers.txt
+          [ "$(wc -l < servers.txt)" -ge 2 ]
+      - name: Installing again changes nothing
+        run: ./install.sh --yes
+
+  smoke:
+    name: launcher + relay + Flash player (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as a normal user (sudo path)
+        run: ./install.sh --yes
+      - name: Test tools
+        run: sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick
+      - name: Start the game loader in the Flash player, through the relay
+        run: tests/smoke.sh "$PWD/smoke-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke-out/

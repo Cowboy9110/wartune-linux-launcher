@@ -1,23 +1,34 @@
+# Wartune launcher settings. Copy to ~/.config/wartune/config
 # Réglages du lanceur Wartune. À copier dans ~/.config/wartune/config
+#
+# One KEY=value per line, no quotes, no spaces around "=".
 # Une ligne CLE=valeur, sans guillemets ni espaces autour du signe =.
+# Environment variables with the same name win.
 # Les variables d'environnement du même nom gardent la priorité.
-# Le mot de passe ne se met PAS ici : il va dans le coffre-fort du système
-# (demandé au premier lancement) ou dans la variable d'environnement WARTUNE_PASS.
+#
+# The password does NOT go here: it lives in the system keyring (asked on first start),
+# or in the WARTUNE_PASS environment variable.
+# Le mot de passe ne se met PAS ici : il va dans le coffre-fort du système (demandé au
+# premier lancement) ou dans la variable d'environnement WARTUNE_PASS.
 
-# Identifiant du serveur (voir : wartune.sh --servers)
+# Server id (see: wartune.sh --servers) / Identifiant du serveur
 #WARTUNE_SID=
 
-# Identifiant du compte (facultatif : sinon coffre-fort ou saisie)
+# Account name, optional (otherwise keyring or asked) / Identifiant du compte, facultatif
 #WARTUNE_USER=
 
-# Chemin du lecteur Flash autonome
-#WARTUNE_FP=/home/moi/.local/opt/flashplayer/flashplayer
+# Path of the standalone Flash player / Chemin du lecteur Flash autonome
+#WARTUNE_FP=/home/me/.local/opt/flashplayer/flashplayer
 
-# Port du relais local
+# Local relay port / Port du relais local
 #WARTUNE_PORT=8766
 
-# Journal du relais (adresses demandées ; paramètres user/key/pwd/cn masqués)
-#WARTUNE_LOG=/tmp/wartune-relais.log
+# Relay log: requested addresses, with user/key/pwd/cn masked
+# Journal du relais : adresses demandées, paramètres user/key/pwd/cn masqués
+#WARTUNE_LOG=/tmp/wartune-relay.log
 
-# 1 = ne rien lire ni écrire dans le coffre-fort
+# 1 = never read or write the keyring / ne rien lire ni écrire dans le coffre-fort
 #WARTUNE_NO_STORE=1
+
+# Language of the messages: en or fr (default: system locale) / Langue des messages
+#WARTUNE_LANG=en

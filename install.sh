@@ -1,27 +1,216 @@
 #!/usr/bin/env bash
-# Installe le lanceur dans ~/.local/opt/wartune et ajoute l'entrée « Wartune » au menu.
-# Aucun droit administrateur requis. Autre dossier : WARTUNE_PREFIX=/chemin ./install.sh
+# Wartune on Linux - installer. Sets up everything needed to play:
+#   1. the launcher and a "Wartune" entry in the applications menu
+#   2. Adobe Flash Player 32 standalone ("projector"), downloaded from the Internet Archive
+#      and checked against a known SHA-256
+#   3. the system libraries the Flash player needs (asks before using sudo)
+#
+# Usage: ./install.sh [--yes] [--no-deps] [--no-flash]
+#   --yes       install system packages without asking
+#   --no-deps   never touch system packages, only report what is missing
+#   --no-flash  do not download the Flash player
+# Environment:
+#   WARTUNE_PREFIX      launcher directory (default ~/.local/opt/wartune)
+#   WARTUNE_FP_DIR      Flash player directory (default ~/.local/opt/flashplayer)
+#   WARTUNE_FP_TARBALL  local flash_player_sa_linux.x86_64.tar.gz to use instead of downloading
+#   WARTUNE_LANG        en or fr (default: from the system locale)
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${WARTUNE_PREFIX:-$HOME/.local/opt/wartune}"
+FPDIR="${WARTUNE_FP_DIR:-$HOME/.local/opt/flashplayer}"
+FP="$FPDIR/flashplayer"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
+# Last Flash Player release (32.0.0.465), as archived from Adobe's own download server.
+FP_URL='https://web.archive.org/web/20210101010701id_/https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux.x86_64.tar.gz'
+FP_TGZ_SHA256='883f7aa23301fc80de879501157533a4acdbfee0721ed7c57676dc032fdf96c3'
+FP_BIN_SHA256='0bdd5116aa4e8dc88fb9e705c85c1f7ef4a29415ffb9b2132a3eb1aeafaae7b0'
+
+case "${WARTUNE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in fr*) L=fr ;; *) L=en ;; esac
+m()    { if [ "$L" = fr ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }   # m "English" "Français"
+die()  { m "$@" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+sha()  { sha256sum "$1" | cut -d' ' -f1; }
+
+YES=0; DEPS=1; FLASH=1
+for a in "$@"; do
+  case "$a" in
+    --yes|-y)   YES=1 ;;
+    --no-deps)  DEPS=0 ;;
+    --no-flash) FLASH=0 ;;
+    -h|--help)  sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *)          die "Unknown option: $a (see --help)" "Option inconnue : $a (voir --help)" ;;
+  esac
+done
+
+[ "$(uname -s)" = Linux ] || die "This installer is for Linux." "Cet installateur est prévu pour Linux."
+[ "$(uname -m)" = x86_64 ] || die \
+  "Adobe only released the Linux Flash player for x86_64 (this machine: $(uname -m))." \
+  "Adobe n'a publié le lecteur Flash Linux que pour x86_64 (cette machine : $(uname -m))."
+
+# --- System packages ---------------------------------------------------------------
+PM=""
+for p in apt-get dnf pacman zypper; do if have "$p"; then PM="$p"; break; fi; done
+
+pick() {   # apt only: first of the given package names that can actually be installed
+  local c
+  for c in "$@"; do
+    if LC_ALL=C apt-cache policy "$c" 2>/dev/null | grep -Eq 'Candidate: *[^ (]'; then echo "$c"; return; fi
+  done
+  echo "$1"
+}
+tool_packages() {   # packages providing the commands given as arguments
+  local t out=""
+  for t in "$@"; do
+    case "$PM:$t" in
+      pacman:python3)  out="$out python" ;;
+      *:sha256sum)     out="$out coreutils" ;;
+      *)               out="$out $t" ;;
+    esac
+  done
+  echo "$out"
+}
+lib_packages() {   # what the Flash player links against or loads at run time
+  case "$PM" in
+    apt-get) echo "$(pick libgtk2.0-0t64 libgtk2.0-0) libnss3 $(pick libasound2t64 libasound2) $(pick libcurl4t64 libcurl4) libgl1" ;;
+    dnf)     echo "gtk2 nss alsa-lib libcurl mesa-libGL" ;;
+    pacman)  echo "gtk2 nss alsa-lib curl libglvnd" ;;
+    zypper)  echo "libgtk-2_0-0 mozilla-nss libasound2 libcurl4 Mesa-libGL1" ;;
+  esac
+}
+install_pkgs() {   # $@ = packages; returns 1 when they were not installed
+  [ $# -gt 0 ] || return 0
+  local cmd a
+  case "$PM" in
+    apt-get) cmd="apt-get install -y --no-install-recommends $*" ;;
+    dnf)     cmd="dnf install -y $*" ;;
+    pacman)  cmd="pacman -S --needed --noconfirm $*" ;;
+    zypper)  cmd="zypper --non-interactive install $*" ;;
+    *)       m "No supported package manager found (apt, dnf, pacman, zypper). Install the equivalent of: $*" \
+               "Aucun gestionnaire de paquets reconnu (apt, dnf, pacman, zypper). Installez l'équivalent de : $*"
+             return 1 ;;
+  esac
+  if [ "$DEPS" = 0 ]; then
+    m "Skipped (--no-deps). To do it yourself, as root:  $cmd" \
+      "Ignoré (--no-deps). À faire vous-même, en root :  $cmd"
+    return 1
+  fi
+  if [ "$(id -u)" != 0 ]; then
+    if ! have sudo; then
+      m "sudo not found. Run as root, then start ./install.sh again:  $cmd" \
+        "sudo introuvable. Lancez en root, puis relancez ./install.sh :  $cmd"
+      return 1
+    fi
+    if [ "$YES" != 1 ]; then
+      if [ ! -t 0 ]; then
+        m "Run this, then start ./install.sh again (or use --yes):  sudo $cmd" \
+          "Lancez ceci, puis relancez ./install.sh (ou utilisez --yes) :  sudo $cmd"
+        return 1
+      fi
+      m "This needs administrator rights:" "Ceci demande les droits administrateur :"
+      echo "    sudo $cmd"
+      read -r -p "$(m "Run it now? [y/N] " "L'exécuter maintenant ? [o/N] ")" a
+      case "$a" in y|Y|yes|o|O|oui) ;; *) return 1 ;; esac
+    fi
+    cmd="sudo $cmd"
+  fi
+  # shellcheck disable=SC2086  # word splitting wanted
+  DEBIAN_FRONTEND=noninteractive $cmd
+}
+
+# --- 0. Tools the installer and the launcher need ------------------------------------
+MISSING=""
+for t in curl python3 tar gzip sha256sum; do have "$t" || MISSING="$MISSING $t"; done
+if [ -n "$MISSING" ]; then
+  m "Missing tools:$MISSING" "Outils manquants :$MISSING"
+  # shellcheck disable=SC2046,SC2086
+  install_pkgs $(tool_packages $MISSING) || die "Install them, then run ./install.sh again." \
+                                                "Installez-les, puis relancez ./install.sh."
+fi
+
+# --- 1. Launcher + menu entry ----------------------------------------------------------
 mkdir -p "$DEST" "$APPS"
 install -m 755 "$SRC/wartune.sh" "$DEST/wartune.sh"
 install -m 644 "$SRC/wt-proxy.py" "$DEST/wt-proxy.py"
-
 cat > "$APPS/wartune.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Wartune
-Comment=Wartune (lecteur Flash Linux + relais local)
+Comment=Wartune (Linux Flash player + local relay)
+Comment[fr]=Wartune (lecteur Flash Linux + relais local)
 Exec="$DEST/wartune.sh"
 Icon=applications-games
 Categories=Game;
 Terminal=false
 EOF
+m "[1/3] Launcher installed in $DEST (menu entry: $APPS/wartune.desktop)" \
+  "[1/3] Lanceur installé dans $DEST (entrée de menu : $APPS/wartune.desktop)"
 
-echo "Installé dans $DEST"
-echo "Entrée de menu : $APPS/wartune.desktop"
-echo "Lecteur Flash attendu : ${WARTUNE_FP:-$HOME/.local/opt/flashplayer/flashplayer} (voir le README)"
+# --- 2. Flash player ---------------------------------------------------------------------
+if [ "$FLASH" = 0 ]; then
+  m "[2/3] Flash player: skipped (--no-flash)" "[2/3] Lecteur Flash : ignoré (--no-flash)"
+elif [ -x "$FP" ] && [ "$(sha "$FP")" = "$FP_BIN_SHA256" ]; then
+  m "[2/3] Flash player already installed: $FP" "[2/3] Lecteur Flash déjà installé : $FP"
+else
+  TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+  if [ -n "${WARTUNE_FP_TARBALL:-}" ]; then
+    cp "$WARTUNE_FP_TARBALL" "$TMP/fp.tar.gz"
+  else
+    m "[2/3] Downloading the Flash player from the Internet Archive (8 MB)..." \
+      "[2/3] Téléchargement du lecteur Flash depuis l'Internet Archive (8 Mo)..."
+    curl -fL --retry 4 --retry-delay 5 --retry-all-errors -sS -o "$TMP/fp.tar.gz" "$FP_URL" || die \
+      "Download failed. Get flash_player_sa_linux.x86_64.tar.gz yourself and run: WARTUNE_FP_TARBALL=/path/to/it ./install.sh" \
+      "Téléchargement impossible. Procurez-vous flash_player_sa_linux.x86_64.tar.gz et lancez : WARTUNE_FP_TARBALL=/chemin/du/fichier ./install.sh"
+  fi
+  [ "$(sha "$TMP/fp.tar.gz")" = "$FP_TGZ_SHA256" ] || die \
+    "Checksum mismatch: this is not the expected Flash player archive. Nothing was installed from it." \
+    "Empreinte incorrecte : ce n'est pas l'archive du lecteur Flash attendue. Rien n'en a été installé."
+  mkdir -p "$FPDIR"
+  tar xzf "$TMP/fp.tar.gz" -C "$FPDIR"
+  chmod +x "$FP"
+  [ "$(sha "$FP")" = "$FP_BIN_SHA256" ] || die "Unexpected Flash player binary after extraction." \
+                                              "Binaire du lecteur Flash inattendu après extraction."
+  m "[2/3] Flash player installed and verified: $FP" "[2/3] Lecteur Flash installé et vérifié : $FP"
+fi
+
+# --- 3. Libraries the Flash player needs -------------------------------------------------
+missing_libs() {
+  local ldc l out=""
+  ldc="$(ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null || true)"
+  out="$(ldd "$FP" 2>/dev/null | awk '/not found/ {print $1}' | tr '\n' ' ')"
+  for l in libnss3.so libasound.so.2 libcurl.so.4 libGL.so.1; do   # loaded at run time, invisible to ldd
+    grep -qF "$l (" <<<"$ldc" || out="$out$l "
+  done
+  echo "$out"
+}
+if [ ! -x "$FP" ]; then
+  m "[3/3] Libraries: not checked (no Flash player in $FPDIR)" \
+    "[3/3] Bibliothèques : non vérifiées (pas de lecteur Flash dans $FPDIR)"
+else
+  ML="$(missing_libs)"
+  if [ -n "$ML" ]; then
+    m "[3/3] Libraries missing for the Flash player: $ML" \
+      "[3/3] Bibliothèques manquantes pour le lecteur Flash : $ML"
+    # shellcheck disable=SC2046
+    install_pkgs $(lib_packages) || true
+    ML="$(missing_libs)"
+    [ -z "$ML" ] || die \
+      "Still missing: $ML
+Install the packages providing them (GTK 2, NSS, ALSA, libcurl, OpenGL), then run ./install.sh again." \
+      "Toujours manquantes : $ML
+Installez les paquets qui les fournissent (GTK 2, NSS, ALSA, libcurl, OpenGL), puis relancez ./install.sh."
+  fi
+  m "[3/3] All libraries needed by the Flash player are present." \
+    "[3/3] Toutes les bibliothèques nécessaires au lecteur Flash sont présentes."
+fi
+
+echo
+m "Done. Next steps:
+  1. Find your server id:   $DEST/wartune.sh --servers \"part of its name\"
+  2. Start the game:        \"Wartune\" in the applications menu, or $DEST/wartune.sh
+     It asks for the server id and your account once, then remembers them." \
+  "Terminé. Pour la suite :
+  1. Trouvez l'identifiant de votre serveur :  $DEST/wartune.sh --servers \"une partie de son nom\"
+  2. Lancez le jeu :  « Wartune » dans le menu des applications, ou $DEST/wartune.sh
+     Il demande une fois l'identifiant du serveur et votre compte, puis s'en souvient."

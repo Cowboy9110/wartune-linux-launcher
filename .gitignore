@@ -1,13 +1,16 @@
-# Réglages et secrets locaux : ne jamais les versionner
+# Local settings and secrets: never commit them
 config
 .env
 *.log
 cookies*.txt
 
-# Lecteur Flash (propriétaire Adobe, non redistribué ici)
+# Flash player (Adobe proprietary, downloaded by install.sh, not redistributed here)
 flashplayer/
 flashplayer
 *.tar.gz
+
+# Test output
+smoke-out/
 
 __pycache__/
 *.pyc
