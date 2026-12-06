@@ -56,9 +56,10 @@ PM=""
 for p in apt-get dnf pacman zypper; do if have "$p"; then PM="$p"; break; fi; done
 
 pick() {   # apt only: first of the given package names that can actually be installed
-  local c
+  local c info
   for c in "$@"; do
-    if LC_ALL=C apt-cache policy "$c" 2>/dev/null | grep -Eq 'Candidate: *[^ (]'; then echo "$c"; return; fi
+    info="$(LC_ALL=C apt-cache policy "$c" 2>/dev/null || true)"
+    if grep -Eq 'Candidate: *[^ (]' <<<"$info"; then echo "$c"; return; fi
   done
   echo "$1"
 }
