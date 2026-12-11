@@ -12,13 +12,25 @@ No account, password or server is stored in this repository.
 
 ## Quick start
 
+Copy this line into a terminal and press Enter:
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cowboy9110/wartune-linux-launcher/main/install.sh)"
+```
+
+It downloads the launcher, installs everything the game needs, puts a **Wartune** icon on
+your desktop and in the applications menu, then offers to start the game. From then on, one
+click on the icon is all it takes.
+
+You can also clone the repository and run the installer from it:
+
 ```sh
 git clone https://github.com/Cowboy9110/wartune-linux-launcher.git
 cd wartune-linux-launcher
 ./install.sh
 ```
 
-Then start **Wartune** from your applications menu (or run
+Then start **Wartune** from the desktop icon or the applications menu (or run
 `~/.local/opt/wartune/wartune.sh`). The first start asks for your account name and
 password, and the game opens on the server you last played on. After that it starts
 without asking anything.
@@ -34,7 +46,8 @@ The first time, if a "Local Storage" window from the Flash player appears, click
 `./install.sh` needs no administrator rights except for step 3, and asks before using
 `sudo`.
 
-1. Copies the launcher to `~/.local/opt/wartune` and adds a "Wartune" menu entry.
+1. Copies the launcher to `~/.local/opt/wartune` and adds a "Wartune" entry to the
+   applications menu and an icon to the desktop.
 2. Downloads Adobe's standalone Flash Player 32 for Linux (8 MB) into
    `~/.local/opt/flashplayer`, from Adobe's own server, or from the Internet Archive's
    copy if Adobe's is unavailable. The file is checked against a fixed SHA-256 before
@@ -44,8 +57,9 @@ The first time, if a "Local Storage" window from the Flash player appears, click
    `zypper`, `pacman`).
 
 Options: `--yes` (do not ask before installing system packages), `--no-deps` (only report
-what is missing), `--no-flash` (do not download the Flash player). Running it again is
-safe: it only does what is still missing.
+what is missing), `--no-flash` (do not download the Flash player), `--launch` (start the
+game at the end without asking), `--no-launch` (do not offer it), `--no-desktop-icon` (no
+icon on the desktop). Running it again is safe: it only does what is still missing.
 
 ## Tested on
 
@@ -87,6 +101,10 @@ origin, which avoids Flash security errors.
 - On first start the launcher asks for your account name and password.
 - They are saved in the system keyring: KWallet ("Wartune" folder) or libsecret
   (`secret-tool`). Never in a plain file. Without a keyring, they are asked every time.
+- Already have the account in KWallet? Point the launcher at that entry with
+  `WARTUNE_KWALLET_ENTRY=Folder/Entry` in `~/.config/wartune/config`: its first line is the
+  password, and the account name is on a line `login: ...` (or `username:`,
+  `identifiant:`). The launcher only reads that entry, it never changes it.
 - To switch account or erase what is saved: `wartune.sh --forget`.
 - To play on another server than the last one played: `wartune.sh --server` shows the
   same list and remembers your choice (in `~/.config/wartune/config`).
@@ -107,6 +125,7 @@ Environment variables, or `KEY=value` lines in `~/.config/wartune/config`
 | `WARTUNE_PORT` | Local relay port | `8766` |
 | `WARTUNE_LOG` | Relay log file | none |
 | `WARTUNE_NO_STORE` | `1`: never read or write the keyring | `0` |
+| `WARTUNE_KWALLET_ENTRY` | Existing KWallet entry holding the account, as `Folder/Entry` | the "Wartune" folder |
 | `WARTUNE_LANG` | Message language, `en` or `fr` | system locale |
 
 ## Security: what you should know
@@ -114,7 +133,7 @@ Environment variables, or `KEY=value` lines in `~/.config/wartune/config`
 - The password is sent to `7.wan.com` over HTTPS, in the address of the request: that is
   how the site's own sign-in page works.
 - While signing in, the password briefly appears as an argument of `curl` and `python3`
-  (and of `qdbus6` with KWallet). Another program running in your session could see it at
+  (and of `qdbus6` or `qdbus-qt6` with KWallet). Another program running in your session could see it at
   that moment. Avoid shared machines.
 - The relay only listens on `127.0.0.1`. Traffic between the Flash player and the relay is
   plain HTTP on your machine; from the relay to the Internet it is HTTPS with certificate

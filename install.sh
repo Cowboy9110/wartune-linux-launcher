@@ -5,18 +5,49 @@
 #      from the Internet Archive, and checked against a known SHA-256
 #   3. the system libraries the Flash player needs (asks before using sudo)
 #
-# Usage: ./install.sh [--yes] [--no-deps] [--no-flash]
-#   --yes       install system packages without asking
-#   --no-deps   never touch system packages, only report what is missing
-#   --no-flash  do not download the Flash player
+# Usage: ./install.sh [--yes] [--no-deps] [--no-flash] [--launch|--no-launch] [--no-desktop-icon]
+#   --yes              install system packages without asking
+#   --no-deps          never touch system packages, only report what is missing
+#   --no-flash         do not download the Flash player
+#   --launch           start the game when the installation is done, without asking
+#   --no-launch        do not offer to start the game
+#   --no-desktop-icon  do not put a "Wartune" icon on the desktop
+# One command, without cloning the repository (it downloads the rest by itself):
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cowboy9110/wartune-linux-launcher/main/install.sh)"
 # Environment:
 #   WARTUNE_PREFIX      launcher directory (default ~/.local/opt/wartune)
 #   WARTUNE_FP_DIR      Flash player directory (default ~/.local/opt/flashplayer)
 #   WARTUNE_FP_TARBALL  local flash_player_sa_linux.x86_64.tar.gz to use instead of downloading
+#   WARTUNE_REF         branch or tag to download in one-command mode (default main)
 #   WARTUNE_LANG        en or fr (default: from the system locale)
 set -euo pipefail
 
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="Cowboy9110/wartune-linux-launcher"
+case "${WARTUNE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in fr*) L=fr ;; *) L=en ;; esac
+m()    { if [ "$L" = fr ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }   # m "English" "Français"
+die()  { m "$@" >&2; exit 1; }
+
+# One-command mode: this script was run on its own (curl ... | bash, bash -c "$(curl ...)"),
+# without the rest of the repository next to it. Download the repository, then run its
+# installer, with the terminal as input so that questions can still be answered.
+SELF="${BASH_SOURCE[0]:-}"; SRC=""
+if [ -n "$SELF" ] && [ -f "$SELF" ]; then SRC="$(cd "$(dirname "$SELF")" && pwd)"; fi
+if [ -z "$SRC" ] || [ ! -f "$SRC/wartune.sh" ] || [ ! -f "$SRC/wt-proxy.py" ]; then
+  command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 \
+    || die "curl and tar are needed. Install them, then run this command again." \
+           "curl et tar sont nécessaires. Installez-les, puis relancez cette commande."
+  BOOT="$(mktemp -d)"
+  m "Downloading the Wartune launcher (github.com/$REPO)..." \
+    "Téléchargement du lanceur Wartune (github.com/$REPO)..."
+  curl -fsSL --retry 2 "https://codeload.github.com/$REPO/tar.gz/${WARTUNE_REF:-main}" \
+    | tar xz -C "$BOOT" --strip-components=1 \
+    || { rm -rf "$BOOT"; die "Download failed. Check your connection and try again." \
+                             "Téléchargement impossible. Vérifiez votre connexion et réessayez."; }
+  export WARTUNE_BOOTSTRAP_DIR="$BOOT"
+  if [ ! -t 0 ] && { : </dev/tty; } 2>/dev/null; then exec bash "$BOOT/install.sh" "$@" </dev/tty; fi
+  exec bash "$BOOT/install.sh" "$@"
+fi
+
 DEST="${WARTUNE_PREFIX:-$HOME/.local/opt/wartune}"
 FPDIR="${WARTUNE_FP_DIR:-$HOME/.local/opt/flashplayer}"
 FP="$FPDIR/flashplayer"
@@ -29,19 +60,27 @@ https://web.archive.org/web/20210101010701id_/https://fpdownload.macromedia.com/
 FP_TGZ_SHA256='883f7aa23301fc80de879501157533a4acdbfee0721ed7c57676dc032fdf96c3'
 FP_BIN_SHA256='0bdd5116aa4e8dc88fb9e705c85c1f7ef4a29415ffb9b2132a3eb1aeafaae7b0'
 
-case "${WARTUNE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in fr*) L=fr ;; *) L=en ;; esac
-m()    { if [ "$L" = fr ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }   # m "English" "Français"
-die()  { m "$@" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 sha()  { sha256sum "$1" | cut -d' ' -f1; }
 
-YES=0; DEPS=1; FLASH=1
+# Temporary files: the Flash download, and the repository copy of the one-command mode
+TMP=""
+cleanup() {
+  [ -z "$TMP" ] || rm -rf "$TMP"
+  if [ -n "${WARTUNE_BOOTSTRAP_DIR:-}" ] && [ "$WARTUNE_BOOTSTRAP_DIR" = "$SRC" ]; then rm -rf "$SRC"; fi
+}
+trap cleanup EXIT
+
+YES=0; DEPS=1; FLASH=1; LAUNCH=ask; ICON=1
 for a in "$@"; do
   case "$a" in
     --yes|-y)   YES=1 ;;
     --no-deps)  DEPS=0 ;;
     --no-flash) FLASH=0 ;;
-    -h|--help)  sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --launch)   LAUNCH=yes ;;
+    --no-launch) LAUNCH=no ;;
+    --no-desktop-icon) ICON=0 ;;
+    -h|--help)  sed -n '2,22s/^# \{0,1\}//p' "$SRC/install.sh"; exit 0 ;;
     *)          die "Unknown option: $a (see --help)" "Option inconnue : $a (voir --help)" ;;
   esac
 done
@@ -152,13 +191,22 @@ EOF
 m "[1/3] Launcher installed in $DEST (menu entry: $APPS/wartune.desktop)" \
   "[1/3] Lanceur installé dans $DEST (entrée de menu : $APPS/wartune.desktop)"
 
+# Desktop icon: one double-click starts the game. KDE wants the file executable, GNOME
+# (desktop icons extension) wants it marked as trusted.
+DESK="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
+if [ "$ICON" = 1 ] && [ -n "$DESK" ] && [ "$DESK" != "$HOME" ] && [ -d "$DESK" ]; then
+  install -m 755 "$APPS/wartune.desktop" "$DESK/wartune.desktop"
+  if have gio; then gio set "$DESK/wartune.desktop" metadata::trusted true 2>/dev/null || true; fi
+  m "      Desktop icon: $DESK/wartune.desktop" "      Icône sur le bureau : $DESK/wartune.desktop"
+fi
+
 # --- 2. Flash player ---------------------------------------------------------------------
 if [ "$FLASH" = 0 ]; then
   m "[2/3] Flash player: skipped (--no-flash)" "[2/3] Lecteur Flash : ignoré (--no-flash)"
 elif [ -x "$FP" ] && [ "$(sha "$FP")" = "$FP_BIN_SHA256" ]; then
   m "[2/3] Flash player already installed: $FP" "[2/3] Lecteur Flash déjà installé : $FP"
 else
-  TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+  TMP="$(mktemp -d)"
   if [ -n "${WARTUNE_FP_TARBALL:-}" ]; then
     cp "$WARTUNE_FP_TARBALL" "$TMP/fp.tar.gz"
   else
@@ -221,7 +269,21 @@ Installez les paquets qui les fournissent (GTK 2, NSS, ALSA, libcurl, OpenGL), p
 fi
 
 echo
-m "Done. Start the game: \"Wartune\" in the applications menu, or $DEST/wartune.sh
+m "Done. Start the game: \"Wartune\" on the desktop or in the applications menu, or $DEST/wartune.sh
 It asks for your account once, then opens the server you last played on." \
-  "Terminé. Lancez le jeu : « Wartune » dans le menu des applications, ou $DEST/wartune.sh
+  "Terminé. Lancez le jeu : « Wartune » sur le bureau ou dans le menu des applications, ou $DEST/wartune.sh
 Il demande votre compte une fois, puis ouvre le dernier serveur sur lequel vous avez joué."
+
+# Start the game right away: asked in a graphical session (unless --yes or --no-launch),
+# or without asking with --launch. The game runs detached from this terminal.
+if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -x "$FP" ]; then
+  if [ "$LAUNCH" = ask ] && [ "$YES" != 1 ] && [ -t 0 ]; then
+    read -r -p "$(m "Start the game now? [Y/n] " "Lancer le jeu maintenant ? [O/n] ")" a || a=n
+    case "$a" in ""|y|Y|yes|o|O|oui) LAUNCH=yes ;; esac
+  fi
+  if [ "$LAUNCH" = yes ]; then
+    m "Starting Wartune..." "Lancement de Wartune..."
+    if have setsid; then setsid -f "$DEST/wartune.sh" >/dev/null 2>&1 </dev/null
+    else nohup "$DEST/wartune.sh" >/dev/null 2>&1 </dev/null & fi
+  fi
+fi

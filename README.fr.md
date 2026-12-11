@@ -12,13 +12,25 @@ Le dépôt ne contient aucun compte, mot de passe ni serveur.
 
 ## Démarrage rapide
 
+Copiez cette ligne dans un terminal et appuyez sur Entrée :
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cowboy9110/wartune-linux-launcher/main/install.sh)"
+```
+
+Elle télécharge le lanceur, installe tout ce dont le jeu a besoin, ajoute une icône
+**Wartune** sur le bureau et dans le menu des applications, puis propose de lancer le jeu.
+Ensuite, un clic sur l'icône suffit.
+
+Vous pouvez aussi cloner le dépôt et lancer l'installateur depuis celui-ci :
+
 ```sh
 git clone https://github.com/Cowboy9110/wartune-linux-launcher.git
 cd wartune-linux-launcher
 ./install.sh
 ```
 
-Lancez ensuite **Wartune** depuis le menu des applications (ou
+Lancez ensuite **Wartune** depuis l'icône du bureau ou le menu des applications (ou
 `~/.local/opt/wartune/wartune.sh`). Le premier lancement demande l'identifiant et le mot
 de passe de votre compte, et le jeu s'ouvre sur le dernier serveur sur lequel vous avez
 joué. Ensuite il démarre sans rien demander.
@@ -34,7 +46,8 @@ La première fois, si une fenêtre « Stockage local » du lecteur Flash appara�
 `./install.sh` ne demande aucun droit administrateur, sauf pour l'étape 3, et pose la
 question avant d'utiliser `sudo`.
 
-1. Il copie le lanceur dans `~/.local/opt/wartune` et ajoute une entrée « Wartune » au menu.
+1. Il copie le lanceur dans `~/.local/opt/wartune` et ajoute une entrée « Wartune » au menu
+   des applications et une icône sur le bureau.
 2. Il télécharge le lecteur Flash autonome 32 d'Adobe pour Linux (8 Mo) dans
    `~/.local/opt/flashplayer`, depuis le serveur d'Adobe, ou depuis la copie de l'Internet
    Archive si celui d'Adobe est indisponible. Le fichier est comparé à une empreinte
@@ -44,8 +57,10 @@ question avant d'utiliser `sudo`.
    (`apt`, `dnf`, `zypper`, `pacman`).
 
 Options : `--yes` (ne pas demander avant d'installer des paquets système), `--no-deps`
-(seulement signaler ce qui manque), `--no-flash` (ne pas télécharger le lecteur Flash). Le
-relancer est sans risque : il ne fait que ce qui manque encore.
+(seulement signaler ce qui manque), `--no-flash` (ne pas télécharger le lecteur Flash),
+`--launch` (lancer le jeu à la fin sans demander), `--no-launch` (ne pas le proposer),
+`--no-desktop-icon` (pas d'icône sur le bureau). Le relancer est sans risque : il ne fait
+que ce qui manque encore.
 
 ## Testé sur
 
@@ -89,6 +104,10 @@ qu'une seule origine, ce qui évite les erreurs de sécurité de Flash.
 - Ils sont enregistrés dans le coffre-fort du système : KWallet (dossier « Wartune ») ou
   libsecret (`secret-tool`). Jamais dans un fichier en clair. Sans coffre-fort, ils sont
   redemandés à chaque fois.
+- Votre compte est déjà dans KWallet ? Indiquez cette entrée au lanceur avec
+  `WARTUNE_KWALLET_ENTRY=Dossier/Entrée` dans `~/.config/wartune/config` : sa première ligne
+  est le mot de passe, et l'identifiant est sur une ligne `identifiant: ...` (ou `login:`,
+  `username:`). Le lanceur lit seulement cette entrée, il ne la modifie jamais.
 - Pour changer de compte ou effacer ce qui est enregistré : `wartune.sh --forget`.
 - Pour jouer sur un autre serveur que le dernier joué : `wartune.sh --server` affiche la
   même liste et retient votre choix (dans `~/.config/wartune/config`).
@@ -109,6 +128,7 @@ Par variable d'environnement, ou par ligne `CLE=valeur` dans `~/.config/wartune/
 | `WARTUNE_PORT` | Port du relais local | `8766` |
 | `WARTUNE_LOG` | Journal du relais | aucun |
 | `WARTUNE_NO_STORE` | `1` : ne rien lire ni écrire dans le coffre-fort | `0` |
+| `WARTUNE_KWALLET_ENTRY` | Entrée KWallet existante contenant le compte, sous la forme `Dossier/Entrée` | le dossier « Wartune » |
 | `WARTUNE_LANG` | Langue des messages, `en` ou `fr` | langue du système |
 
 ## Sécurité : ce qu'il faut savoir
@@ -116,7 +136,7 @@ Par variable d'environnement, ou par ligne `CLE=valeur` dans `~/.config/wartune/
 - Le mot de passe est envoyé à `7.wan.com` en HTTPS, dans l'adresse de la requête : c'est
   le fonctionnement de la page de connexion du site.
 - Pendant la connexion, le mot de passe passe brièvement en argument de `curl` et de
-  `python3` (et de `qdbus6` avec KWallet). Un autre programme tournant sous votre session
+  `python3` (et de `qdbus6` ou `qdbus-qt6` avec KWallet). Un autre programme tournant sous votre session
   peut le voir à ce moment-là. Évitez les machines partagées.
 - Le relais n'écoute que sur `127.0.0.1`. Entre le lecteur Flash et le relais, le trafic
   est en HTTP sur votre machine ; du relais vers Internet, il est en HTTPS avec
