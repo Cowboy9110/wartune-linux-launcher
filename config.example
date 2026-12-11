@@ -33,3 +33,9 @@
 
 # Language of the messages: en or fr (default: system locale) / Langue des messages
 #WARTUNE_LANG=en
+
+# Read the account from an existing KWallet entry (first line = password, plus a line
+# "identifiant: ..." / "login: ..." / "username: ..."). The entry is never modified.
+# Lire le compte dans une entrée KWallet existante (1re ligne = mot de passe, plus une ligne
+# « identifiant: ... » / « login: ... » / « username: ... »). L'entrée n'est jamais modifiée.
+#WARTUNE_KWALLET_ENTRY=Gaming/Wartune

@@ -14,6 +14,7 @@
 #   WARTUNE_PORT      local relay port (default 8766)
 #   WARTUNE_LOG       relay log file (default: none)
 #   WARTUNE_NO_STORE  1 = never read or write the keyring
+#   WARTUNE_KWALLET_ENTRY  Folder/Entry: read the account from an existing KWallet entry
 #   WARTUNE_LANG      en or fr (default: from the system locale)
 set -euo pipefail
 
@@ -27,7 +28,7 @@ if [ -f "$CONF" ]; then
   while IFS='=' read -r k v || [ -n "$k" ]; do
     v="${v%$'\r'}"
     case "$k" in
-      WARTUNE_SID|WARTUNE_USER|WARTUNE_FP|WARTUNE_PORT|WARTUNE_LOG|WARTUNE_NO_STORE|WARTUNE_LANG)
+      WARTUNE_SID|WARTUNE_USER|WARTUNE_FP|WARTUNE_PORT|WARTUNE_LOG|WARTUNE_NO_STORE|WARTUNE_LANG|WARTUNE_KWALLET_ENTRY)
         [ -n "${!k:-}" ] || printf -v "$k" '%s' "$v" ;;
     esac
   done < "$CONF"
@@ -188,23 +189,43 @@ esac
 # --- Keyring: KWallet ("Wartune" folder), else libsecret (secret-tool) ------------------
 # With neither, nothing is saved: the account is asked on every start.
 STORE=none
-KW=(qdbus6 org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet)
+# qdbus for Qt 6 is "qdbus6" on Debian/Ubuntu/Arch, "qdbus-qt6" on Fedora/openSUSE
+QDBUS=""
+for q in qdbus6 qdbus-qt6 /usr/lib64/qt6/bin/qdbus /usr/lib/qt6/bin/qdbus; do
+  if have "$q"; then QDBUS="$q"; break; fi
+done
+KW=("${QDBUS:-qdbus6}" org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet)
 KH=-1
+# WARTUNE_KWALLET_ENTRY=Folder/Entry: use an existing KWallet entry instead of the
+# "Wartune" folder. Its first line is the password; the account name is on a line
+# "identifiant: ...", "login: ..." or "username: ...". The entry is only read, never changed.
+KENTRY="${WARTUNE_KWALLET_ENTRY:-}"
 if [ "${WARTUNE_NO_STORE:-0}" != 1 ]; then
-  if have qdbus6 && KH="$("${KW[@]}".open kdewallet 0 wartune 2>/dev/null)" \
+  if [ -n "$QDBUS" ] && KH="$("${KW[@]}".open kdewallet 0 wartune 2>/dev/null)" \
      && [[ "$KH" =~ ^[0-9]+$ ]]; then
     STORE=kwallet
   elif have secret-tool; then
     STORE=libsecret
   fi
 fi
+entry_read() {   # $1 = user|pass, read from the KWallet entry $KENTRY
+  local t
+  t="$("${KW[@]}".readPassword "$KH" "${KENTRY%%/*}" "${KENTRY#*/}" wartune 2>/dev/null)" || return 0
+  case "$1" in
+    pass) printf '%s\n' "$t" | head -n 1 | tr -d '\r' ;;
+    user) printf '%s\n' "$t" | grep -i -m 1 -E '^[[:space:]]*(identifiant|login|username|utilisateur|user)[[:space:]]*:' \
+            | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]*\r?$//' || true ;;
+  esac
+}
 store_read() {
+  if [ "$STORE" = kwallet ] && [ -n "$KENTRY" ]; then entry_read "$1"; return; fi
   case "$STORE" in
     kwallet)   "${KW[@]}".readPassword "$KH" Wartune "$1" wartune 2>/dev/null || true ;;
     libsecret) secret-tool lookup application wartune-launcher field "$1" 2>/dev/null || true ;;
   esac
 }
 store_write() {
+  [ -z "$KENTRY" ] || [ "$STORE" != kwallet ] || return 0   # never touch the user's own entry
   case "$STORE" in
     kwallet)   "${KW[@]}".createFolder "$KH" Wartune wartune >/dev/null
                "${KW[@]}".writePassword "$KH" Wartune "$1" "$2" wartune >/dev/null ;;
@@ -213,6 +234,11 @@ store_write() {
   esac
 }
 store_forget() {
+  if [ "$STORE" = kwallet ] && [ -n "$KENTRY" ]; then
+    m "The account comes from the KWallet entry $KENTRY: remove WARTUNE_KWALLET_ENTRY from $CONF to stop using it (the entry itself is left alone)." \
+      "Le compte vient de l'entrée KWallet $KENTRY : retirez WARTUNE_KWALLET_ENTRY de $CONF pour ne plus l'utiliser (l'entrée elle-même n'est pas touchée)."
+    return
+  fi
   case "$STORE" in
     kwallet)   for k in user pass; do
                  "${KW[@]}".removeEntry "$KH" Wartune "$k" wartune >/dev/null 2>&1 || true
