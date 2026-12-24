@@ -151,7 +151,7 @@ Par variable d'environnement, ou par ligne `CLE=valeur` dans `~/.config/wartune/
 ```sh
 ~/.local/opt/wartune/wartune.sh --forget
 rm -rf ~/.local/opt/wartune ~/.local/opt/flashplayer ~/.config/wartune
-rm -f ~/.local/share/applications/wartune.desktop
+rm -f ~/.local/share/applications/wartune.desktop "$(xdg-user-dir DESKTOP)/wartune.desktop"
 ```
 
 ## Avertissement
