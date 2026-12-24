@@ -148,7 +148,7 @@ Environment variables, or `KEY=value` lines in `~/.config/wartune/config`
 ```sh
 ~/.local/opt/wartune/wartune.sh --forget
 rm -rf ~/.local/opt/wartune ~/.local/opt/flashplayer ~/.config/wartune
-rm -f ~/.local/share/applications/wartune.desktop
+rm -f ~/.local/share/applications/wartune.desktop "$(xdg-user-dir DESKTOP)/wartune.desktop"
 ```
 
 ## Disclaimer
