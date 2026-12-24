@@ -275,7 +275,8 @@ It asks for your account once, then opens the server you last played on." \
 Il demande votre compte une fois, puis ouvre le dernier serveur sur lequel vous avez joué."
 
 # Start the game right away: asked in a graphical session (unless --yes or --no-launch),
-# or without asking with --launch. The game runs detached from this terminal.
+# or without asking with --launch. The game runs detached from this terminal, unless there
+# is neither kdialog nor zenity to ask for the account.
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -x "$FP" ]; then
   if [ "$LAUNCH" = ask ] && [ "$YES" != 1 ] && [ -t 0 ]; then
     read -r -p "$(m "Start the game now? [Y/n] " "Lancer le jeu maintenant ? [O/n] ")" a || a=n
@@ -283,7 +284,9 @@ if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ -x "$FP" ]; then
   fi
   if [ "$LAUNCH" = yes ]; then
     m "Starting Wartune..." "Lancement de Wartune..."
-    if have setsid; then setsid -f "$DEST/wartune.sh" >/dev/null 2>&1 </dev/null
+    if ! have kdialog && ! have zenity && [ -t 0 ]; then
+      "$DEST/wartune.sh" || true   # it can only ask its questions here, in this terminal
+    elif have setsid; then setsid -f "$DEST/wartune.sh" >/dev/null 2>&1 </dev/null
     else nohup "$DEST/wartune.sh" >/dev/null 2>&1 </dev/null & fi
   fi
 fi
