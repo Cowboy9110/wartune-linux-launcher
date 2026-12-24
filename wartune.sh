@@ -265,7 +265,7 @@ Lancez ./install.sh depuis le dépôt pour les installer."
   "WARTUNE_SID invalide : « $SID ». Attendu : un nombre ; lancez wartune.sh --server pour choisir un serveur."
 
 JAR="$(mktemp)"; RELAY=""
-trap 'rm -f "$JAR"; [ -z "$RELAY" ] || kill "$RELAY" 2>/dev/null || true' EXIT
+trap 'rm -f "$JAR" "$JAR.ready"; [ -z "$RELAY" ] || kill "$RELAY" 2>/dev/null || true' EXIT
 
 enc() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
 login() {
@@ -304,9 +304,18 @@ ORIGIN="$(echo "$G" | grep -oE '^https://[^/]+' || true)"
 
 # Local relay (restarted on every start, so it always follows the right game server)
 pkill -f "wt-proxy.py .* $PORT " 2>/dev/null || true
-python3 -I "$DIR/wt-proxy.py" "$ORIGIN" "$PORT" "$LOG" &
+for _ in $(seq 20); do pgrep -f "wt-proxy.py .* $PORT " >/dev/null || break; sleep 0.1; done
+python3 -I "$DIR/wt-proxy.py" "$ORIGIN" "$PORT" "$LOG" "$JAR.ready" &
 RELAY=$!
-for _ in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORT/crossdomain.xml" && break; sleep 0.2; done
+# The relay creates the .ready file once the port is its own. Never start the game without it:
+# whatever else listens on that port would receive the session key.
+for _ in $(seq 100); do
+  [ ! -e "$JAR.ready" ] || break
+  kill -0 "$RELAY" 2>/dev/null || break
+  sleep 0.1
+done
+[ -e "$JAR.ready" ] || err "The local relay did not start. Is port $PORT already in use (set WARTUNE_PORT to a free one)? Can the log file be written ($LOG)?" \
+                           "Le relais local n'a pas démarré. Le port $PORT est-il déjà pris (indiquez un port libre avec WARTUNE_PORT) ? Le journal est-il accessible en écriture ($LOG) ?"
 
 # Browser mode: no desktopType=1 (that one is for the Windows client only)
 URL="http://127.0.0.1:$PORT${G#"$ORIGIN"}"

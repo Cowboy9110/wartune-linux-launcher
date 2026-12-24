@@ -4,7 +4,8 @@
 https://*.7road.net addresses found in text files are rewritten to point at the relay,
 so the game only ever sees one origin (no Flash security error).
 Every request is logged (user/key/pwd/cn parameters masked).
-Usage: wt-proxy.py https://<game-server>.7road.net 8766 relay.log
+Usage: wt-proxy.py https://<game-server>.7road.net 8766 relay.log [ready-file]
+The ready file is created once the relay holds the port.
 """
 import http.server, re, sys, urllib.request, urllib.error, ssl
 
@@ -70,4 +71,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
-http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H).serve_forever()
+server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
+if len(sys.argv) > 4:
+    open(sys.argv[4], 'w').close()
+server.serve_forever()
