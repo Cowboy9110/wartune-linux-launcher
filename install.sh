@@ -233,6 +233,26 @@ else
   m "[2/3] Flash player installed and verified: $FP" "[2/3] Lecteur Flash installé et vérifié : $FP"
 fi
 
+# A Flash player outside the default folder: tell the launcher where it is
+if [ "$FPDIR" != "$HOME/.local/opt/flashplayer" ] && [ -x "$FP" ]; then
+  CONF="${XDG_CONFIG_HOME:-$HOME/.config}/wartune/config"
+  mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+  { grep -v '^WARTUNE_FP=' "$CONF" || true; printf 'WARTUNE_FP=%s\n' "$(cd "$FPDIR" && pwd)/flashplayer"; } > "$CONF.tmp"
+  mv "$CONF.tmp" "$CONF"
+  m "      Flash player path saved in $CONF" "      Chemin du lecteur Flash enregistré dans $CONF"
+fi
+
+# Back in the default folder: forget a saved Flash player path that no longer works
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/wartune/config"
+if [ "$FPDIR" = "$HOME/.local/opt/flashplayer" ] && [ -x "$FP" ] && [ -f "$CONF" ] && grep -q '^WARTUNE_FP=' "$CONF"; then
+  OLD="$(sed -n 's/^WARTUNE_FP=//p' "$CONF" | head -n 1)"
+  if [ ! -x "${OLD%$'\r'}" ]; then
+    { grep -v '^WARTUNE_FP=' "$CONF" || true; } > "$CONF.tmp"
+    mv "$CONF.tmp" "$CONF"
+    m "      Old Flash player path removed from $CONF" "      Ancien chemin du lecteur Flash retiré de $CONF"
+  fi
+fi
+
 # --- 3. Libraries the Flash player needs -------------------------------------------------
 missing_libs() {
   local ldc l out=""
